@@ -1034,7 +1034,7 @@ def test_pending_promotion_captures_payload_before_inventory(history, success):
         )
         == 1
     )
-    assert primary.lookup(key, ctx) is LookupResult.HIT_PENDING
+    assert primary.lookup([key], ctx)[0] is LookupResult.HIT_PENDING
     assert list(tracker.take_events(primary.take_events())) == []
 
     if history == "secondary_only":
@@ -1055,7 +1055,7 @@ def test_pending_promotion_captures_payload_before_inventory(history, success):
         assert raw_events[0].removal_expected
     events = list(tracker.take_events(raw_events))
     if success:
-        assert primary.lookup(key, ctx) is LookupResult.HIT
+        assert primary.lookup([key], ctx)[0] is LookupResult.HIT
         assert len(events) == 1 and isinstance(events[0], BlockStored)
         assert events[0].block_size == 1600
         list(
@@ -1064,7 +1064,7 @@ def test_pending_promotion_captures_payload_before_inventory(history, success):
             )
         )
     else:
-        assert primary.lookup(key, ctx) is LookupResult.MISS
+        assert primary.lookup([key], ctx)[0] is LookupResult.MISS
         assert events == []
     assert key not in tracker._pending_event_metadata
 
@@ -1105,6 +1105,7 @@ def test_partial_tail_pending_promotion_captures_payload_before_inventory(
     req_status = SimpleNamespace(
         req=req,
         make_req_context=lambda: ctx,
+        boundary_key=lambda group_idx, b: key,
         register_boundary_key=lambda group_idx, b: key,
     )
     scheduler = SimpleNamespace(
@@ -1117,7 +1118,7 @@ def test_partial_tail_pending_promotion_captures_payload_before_inventory(
     assert OffloadingConnectorScheduler._lookup_partial_tail(
         scheduler, req_status, boundary, bridge_pending=False, probe=_LookupProbe()
     ) == (True, False)
-    assert primary.lookup(key, ctx) is LookupResult.HIT_PENDING
+    assert primary.lookup([key], ctx)[0] is LookupResult.HIT_PENDING
     assert list(tracker.take_events(primary.take_events())) == []
 
     if history == "secondary_only":
@@ -1149,7 +1150,7 @@ def test_partial_tail_pending_promotion_captures_payload_before_inventory(
         assert raw_events[0].removal_expected
     events = list(tracker.take_events(raw_events))
     if success:
-        assert primary.lookup(key, ctx) is LookupResult.HIT
+        assert primary.lookup([key], ctx)[0] is LookupResult.HIT
         assert len(events) == 1 and isinstance(events[0], BlockStored)
         assert events[0].block_size == 4
         assert events[0].block_hashes == expected_hashes
@@ -1161,7 +1162,7 @@ def test_partial_tail_pending_promotion_captures_payload_before_inventory(
             )
         )
     else:
-        assert primary.lookup(key, ctx) is LookupResult.MISS
+        assert primary.lookup([key], ctx)[0] is LookupResult.MISS
         assert events == []
     assert key not in tracker._pending_event_metadata
 
@@ -1178,11 +1179,14 @@ def test_partial_tail_lookup_retry_does_not_record_metadata():
     req_status = SimpleNamespace(
         req=req,
         make_req_context=lambda: ctx,
+        boundary_key=lambda group_idx, b: key,
         register_boundary_key=lambda group_idx, b: key,
     )
     scheduler = SimpleNamespace(
         config=SimpleNamespace(kv_group_configs=[group]),
-        manager=SimpleNamespace(lookup=lambda k, c: LookupResult.RETRY),
+        manager=SimpleNamespace(
+            lookup=lambda keys, c: [LookupResult.RETRY] * len(keys)
+        ),
         _chunks_being_loaded=None,
         _events_tracker=tracker,
     )
@@ -1217,6 +1221,7 @@ def test_unconfirmed_bridge_chunk_pending_promotion_captures_payload():
         max_load_tokens=None,
         partial_tail_boundary=None,
         group_states=[group_state],
+        boundary_key=lambda group_idx, b: tail_key,
         register_boundary_key=lambda group_idx, b: tail_key,
     )
     scheduler = SimpleNamespace(
@@ -1279,6 +1284,7 @@ def test_unconfirmed_bridge_chunk_pending_promotion_captures_payload():
                 max_load_tokens=None,
                 partial_tail_boundary=None,
                 group_states=[group_state],
+                boundary_key=lambda group_idx, b: tail_key,
                 register_boundary_key=lambda group_idx, b: tail_key,
             ),
             complete_hit=0,
@@ -1298,7 +1304,9 @@ def test_unconfirmed_bridge_chunk_pending_promotion_captures_payload():
     retry_scheduler = SimpleNamespace(
         config=scheduler.config,
         num_hash_lookahead_tokens=4,
-        manager=SimpleNamespace(lookup=lambda k, c: LookupResult.RETRY),
+        manager=SimpleNamespace(
+            lookup=lambda keys, c: [LookupResult.RETRY] * len(keys)
+        ),
         _chunks_being_loaded=None,
         _events_tracker=retry_tracker,
         _lookup_partial_tail=lambda rs, boundary, bp, **_: (False, bp),
@@ -1337,6 +1345,7 @@ def test_partial_tail_multigroup_hit_pending_before_miss_captures_payload():
     req_status = SimpleNamespace(
         req=req,
         make_req_context=lambda: ctx,
+        boundary_key=lambda group_idx, b: key0 if group_idx == 0 else key1,
         register_boundary_key=lambda group_idx, b: key0 if group_idx == 0 else key1,
     )
     scheduler = SimpleNamespace(
@@ -1390,7 +1399,7 @@ def test_failed_pending_chunk_does_not_remove_shared_ready_prefix():
         [failed_key], ctx, trigger=StoreTrigger.ON_COMPUTE, success=False
     )
     assert list(tracker.take_events(primary.take_events())) == []
-    assert primary.lookup(ready_key, ctx) is LookupResult.HIT
+    assert primary.lookup([ready_key], ctx)[0] is LookupResult.HIT
     assert ready_key in tracker._pending_event_metadata
     assert failed_key not in tracker._pending_event_metadata
 
@@ -1425,7 +1434,7 @@ def test_failed_pending_retry_preserves_replacement_metadata(success):
     assert inventory.block_size == 1600
     assert inventory.token_ids == req.all_token_ids
     assert old_cleanup == []
-    assert primary.lookup(key, ctx) is LookupResult.HIT_PENDING
+    assert primary.lookup([key], ctx)[0] is LookupResult.HIT_PENDING
     primary.complete_store([key], ctx, trigger=StoreTrigger.ON_COMPUTE, success=success)
     events = list(tracker.take_events(primary.take_events()))
     assert len(events) == int(success)

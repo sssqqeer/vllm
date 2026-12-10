@@ -588,7 +588,7 @@ kv_transfer_params = {
 Runtime handshake for a P2P (or P/D) pull, once the orchestrator has set the keys above:
 
 1. Both peers already have listener threads on their control sockets (see [Environment Variables](#environment-variables)).
-2. **Lookup.** The consumer's tiering manager does per-block lookups; in P2P mode the tier returns `None` and registers the key. At `on_schedule_end` the consumer sends one **`LookupMsg`** (`kv_request_id` + block hashes) to the peer, per request, per step.
+2. **Lookup.** The consumer's tiering manager looks up the request's blocks; in P2P mode the tier returns `None` and registers each key. At `on_schedule_end` the consumer sends one **`LookupMsg`** (`kv_request_id` + block hashes) to the peer, per request, per step.
 3. The producer matches those hashes against its local CPU cache and replies with a **`LookupRespMsg`** carrying the hit block hashes.
 4. **Resolve.** Retried lookups now return hit / miss / in-flight. The consumer calls `submit_load` for hits only, allocating CPU slots only for hits.
 5. The consumer sends a **`FetchMsg`** (`kv_request_id`, block hashes, destination block indexes).
@@ -620,6 +620,8 @@ Implement `SecondaryTierManager` (`vllm/v1/kv_offload/tiering/base.py`) in your 
 ```
 
 `type` is checked against the built-in registry first; if it isn't a registered name, vLLM imports `module_path` and looks up `type` as a class name in that module.
+
+A tier's `lookup()` receives an ordered slice of keys and returns one `LookupResult` per key, in order. The call is total: it does not stop at a miss or search for a sliding window — those scan rules stay in the connector.
 
 A `submit_load()` implementation receives its `TransferJob` un-materialized: promotion jobs allocate their primary-tier CPU slots lazily, so the tier must call `job_metadata.materialize()` before reading `keys` or `chunk_ids`, which raise `ValueError` until then. A `False` return means the primary tier could not fit the promotion. In that case, complete the job without transferring (the manager marks those chunks for recomputation). `job_metadata.materialize()` must be called under the `manager_lock`. It is safe to call `job_metadata.materialize()` inside `submit_load()`, without explicit lock acquisition, as `submit_load()` is called with the lock held. If materializing from a tier worker thread,
 

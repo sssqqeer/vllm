@@ -69,14 +69,14 @@ def test_tiering_metrics_tracker_records_lookup_metrics():
     key = to_keys([1])[0]
     tracker.on_lookup(
         _CTX,
-        key,
+        [key],
         tracker.primary_tier_label,
-        LookupResult.MISS,
+        [LookupResult.MISS],
         lookup_duration=0.0,
     )
-    tracker.on_lookup(_CTX, key, tracker.tier_label(0), LookupResult.MISS, 0.0)
-    tracker.on_lookup(_CTX, key, tracker.tier_label(1), LookupResult.HIT, 0.0)
-    tracker.on_lookup(_CTX, key, tracker.tier_label(1), LookupResult.HIT, 0.0)
+    tracker.on_lookup(_CTX, [key], tracker.tier_label(0), [LookupResult.MISS], 0.0)
+    tracker.on_lookup(_CTX, [key], tracker.tier_label(1), [LookupResult.HIT], 0.0)
+    tracker.on_lookup(_CTX, [key], tracker.tier_label(1), [LookupResult.HIT], 0.0)
 
     stats = tracker.take_stats()
     assert stats is not None
@@ -97,11 +97,11 @@ def test_tiering_metrics_tracker_records_lookup_sync_time():
     tracker.on_new_request(_CTX)
     label = tracker.tier_label(0)
     key1, key2 = to_keys([1, 2])
-    tracker.on_lookup(_CTX, key1, label, LookupResult.MISS, 0.25)
-    tracker.on_lookup(_CTX, key2, label, LookupResult.RETRY, 0.125)
-    tracker.on_lookup(_CTX, key2, label, LookupResult.MISS, 0.5)
+    tracker.on_lookup(_CTX, [key1], label, [LookupResult.MISS], 0.25)
+    tracker.on_lookup(_CTX, [key2], label, [LookupResult.RETRY], 0.125)
+    tracker.on_lookup(_CTX, [key2], label, [LookupResult.MISS], 0.5)
     # A repeat lookup of an already resolved key.
-    tracker.on_lookup(_CTX, key1, label, LookupResult.MISS, 0.125)
+    tracker.on_lookup(_CTX, [key1], label, [LookupResult.MISS], 0.125)
 
     stats = tracker.take_stats()
     assert stats is not None
@@ -125,12 +125,12 @@ def test_tiering_metrics_tracker_stops_lookup_metrics_after_allocation():
 
     tracker.on_lookup(
         _CTX,
-        key,
+        [key],
         tracker.primary_tier_label,
-        LookupResult.MISS,
+        [LookupResult.MISS],
         lookup_duration=0.0,
     )
-    tracker.on_lookup(_CTX, key, tracker.tier_label(0), LookupResult.HIT, 0.0)
+    tracker.on_lookup(_CTX, [key], tracker.tier_label(0), [LookupResult.HIT], 0.0)
 
     stats = tracker.take_stats()
     assert stats is not None
@@ -142,12 +142,12 @@ def test_tiering_metrics_tracker_stops_lookup_metrics_after_allocation():
     tracker.on_request_allocated(_CTX)
     tracker.on_lookup(
         _CTX,
-        key,
+        [key],
         tracker.primary_tier_label,
-        LookupResult.MISS,
+        [LookupResult.MISS],
         lookup_duration=0.0,
     )
-    tracker.on_lookup(_CTX, key, tracker.tier_label(0), LookupResult.HIT, 0.0)
+    tracker.on_lookup(_CTX, [key], tracker.tier_label(0), [LookupResult.HIT], 0.0)
 
     stats = tracker.take_stats()
     assert stats is not None
